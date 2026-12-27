@@ -24,6 +24,8 @@ namespace ParkingFee
         public float OtherLotPrice = 3f;                                // 名字里带「停车/Parking」的其他停车场资产
         public float OtherBldPrice = 0f;                                // 商店、单位等自带车位的建筑（默认免费）
         public bool ChargeTourists = true;                              // 开车来的游客也收
+        // —— 0.1.1 停运的停车场 ——（用户 2026-12-27：「洪水来袭的时候，我那停车场你就别让它正常运营了，就毁了。怎么还有自助买票，还嫌贵呢？」）
+        public bool CloseWhenBroken = true;                             // 水淹/损毁/废弃/断电断水/产能 0 的停车场：不收费，而且找车位时跳过
         // —— 停车场改属性 ——（用户：「停车场游客设置为 0 就可以了，但娱乐值可以留着」）
         public bool LotsNoVisitors = true;
         // —— 贵了以后的反应（按市民富裕档区分，低收入更敏感）——

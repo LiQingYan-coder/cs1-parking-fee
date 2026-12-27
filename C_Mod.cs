@@ -8,7 +8,7 @@ namespace ParkingFee
 {
     public class Mod : IUserMod
     {
-        public string Name => "停车收费 ParkingFee 0.1.0";   // 版本号写字面量（selfcheck F 按字面量核对），和 PF.Version 一起改
+        public string Name => "停车收费 ParkingFee 0.1.1";   // 版本号写字面量（selfcheck F 按字面量核对），和 PF.Version 一起改
         public string Description => "私家车停车按次收费：停车场每次必收，路边按几率收很便宜的一笔；收入进城市（经济面板「道路收费」一栏）。园林大道停车场不再当景点（游客位改 0，娱乐值保留）。贵了会有人不开车、或者去附近便宜的车位。Ctrl+Shift+P 开面板。";
 
         public void OnEnabled() { Settings.Load(); HarmonyHelper.DoOnHarmonyReady(Patches.Apply); }
@@ -37,6 +37,7 @@ namespace ParkingFee
             UIx.Slider(g, "其他停车场每次 ₡（默认 3：名字里带「停车 / Parking」的其他资产，例如工坊停车场）", 0f, 20f, 0.5f, s.OtherLotPrice, v => { s.OtherLotPrice = v; Sv(); });
             UIx.Slider(g, "其他建筑自带车位每次 ₡（默认 0 = 免费：商店、单位、学校等楼里自带的车位；自家车位永远免费）", 0f, 20f, 0.5f, s.OtherBldPrice, v => { s.OtherBldPrice = v; Sv(); });
             UIx.Check(g, "开车来的游客也收（默认开）", s.ChargeTourists, b => { s.ChargeTourists = b; Sv(); });
+            UIx.Check(g, "停运的停车场不收费、也不往里停（默认开）：水淹、塌了烧毁、废弃、正在拆、着火、玩家关掉或断电断水、产能 0 —— 这种停车场不该照常营业，所以停车免费，司机找车位时也跳过它（整片都停运时原版兜底照停，不会没地方停）", s.CloseWhenBroken, b => { s.CloseWhenBroken = b; Sv(); });
             var lg = H(0).AddGroup("园林大道停车场改属性");
             UIx.Check(lg, "停车场不再当景点（默认开：小型/大型/多层停车场的游客位改 0，不再有人来「参观停车场」；娱乐值保留，周边地价照样涨；车位照常能停。关掉立即恢复原版游客位）", s.LotsNoVisitors, b => { s.LotsNoVisitors = b; Sv(); Lots(b ? "打开停车场改属性" : "关掉停车场改属性"); });
             g.AddButton("恢复默认（面板位置保留；重开设置页可看到新数值）", () =>

@@ -33,7 +33,7 @@ namespace ParkingFee
 
     public static class PF
     {
-        public const string Version = "0.1.0";
+        public const string Version = "0.1.1";
         public static volatile bool Loaded;
         static Settings s => Settings.I;
         public static readonly string[] LocName = { "路边", "小型停车场", "大型停车场", "多层停车场", "其他停车场", "其他建筑自带车位", "自家车位" };
@@ -294,6 +294,37 @@ namespace ParkingFee
             for (int l = 0; l < NL; l++) gAll[l] *= 0.85f;
         }
 
+        // ================= 0.1.1 停运的停车场：不收费、找车位时跳过 =================
+        // 用户 2026-12-27：「洪水来袭的时候，我那停车场你就别让它正常运营了，就毁了。怎么还有自助买票，还嫌贵呢？」
+        // 原版判定（反编译核过 _ALL.cs 14080/14184：水淹时置 Building.Flags.Flooded，水退了再清掉；Collapsed 和 BurnedDown 是同一位 0x400000）：
+        //   水淹 / 塌了烧毁 / 废弃 / 正在拆 / 还没建好 / 玩家关掉或断电断水（PlayerBuilding 非 Active） / 产能 0 → 都算停运。
+        // 停运期间：不收费（钱也不进城市），而且找车位时**跳过它**（淹了就别往里停；原版搜索全被跳过时补丁会兜底照停，不会没地方停车）。
+        public static int ClosedFree, ClosedSkip;
+        public static bool OutOfService(ushort b, out string why)
+        {
+            why = "";
+            if (b == 0) return false;
+            var bd = Singleton<BuildingManager>.instance.m_buildings.m_buffer[b];
+            var fl = bd.m_flags;
+            if ((fl & Building.Flags.Flooded) != 0) { why = "水淹"; return true; }
+            if ((fl & Building.Flags.Collapsed) != 0) { why = "损毁"; return true; }
+            if ((fl & Building.Flags.Abandoned) != 0) { why = "废弃"; return true; }
+            if ((fl & Building.Flags.Demolishing) != 0) { why = "正在拆"; return true; }
+            if ((fl & Building.Flags.Completed) == 0) { why = "没建好"; return true; }
+            if (bd.m_fireIntensity != 0) { why = "着火"; return true; }
+            var info = bd.Info;
+            if (info != null && info.m_buildingAI is PlayerBuildingAI && (fl & Building.Flags.Active) == 0) { why = "停运"; return true; }
+            if (bd.m_productionRate == 0) { why = "产能 0"; return true; }
+            return false;
+        }
+        // 这次停车算不算停在「停运的停车场」里（路边和自家车位不算）
+        public static bool ClosedLot(Loc loc, ushort b, out string why)
+        {
+            why = "";
+            if (!s.CloseWhenBroken || loc == Loc.Road || loc == Loc.Home) return false;
+            return OutOfService(b, out why);
+        }
+
         // ================= 收费：VehicleManager.CreateParkedVehicle 后缀（只在 PassengerCarAI.ParkVehicle 里面、车主就是司机时） =================
         static int parkSeq;
         public static void OnParked(ushort vehicleID, uint owner, VehicleInfo info, Vector3 pos, ushort parked)
@@ -308,6 +339,13 @@ namespace ParkingFee
             bool charge = s.Enabled && price > 0f && hit;
             if (charge && tourist && !s.ChargeTourists) { charge = false; why = "游客免收"; }
             if (!s.Enabled) why = "总开关关"; else if (price <= 0f) why = loc == Loc.Home ? "自家车位" : "价格为 0"; else if (!hit) why = "这次没抽到";
+            // 0.1.1：停运的停车场一律不收费（在游客免收之后判，日志里原因写清楚是哪一种停运）
+            string closedWhy; bool closed = ClosedLot(loc, b, out closedWhy);
+            if (closed)
+            {
+                if (charge) ClosedFree++;
+                charge = false; why = "停车场" + closedWhy + "，停运不收费";
+            }
             int cents = charge ? Mathf.RoundToInt(price * 100f) : 0; if (cents <= 0) charge = false;
             if (charge)
             {
@@ -398,8 +436,14 @@ namespace ParkingFee
                 if (found && !fallback && avLastB != 0)
                 {
                     Vector3 bp = Singleton<BuildingManager>.instance.m_buildings.m_buffer[avLastB].m_position;
-                    Float(bp + Vector3.up * 6f, "嫌贵，去别处停", new Color(0.4f, 0.9f, 1f));
-                    if (seq % 5 == 1) Feed($"{WealthName(avW)}司机嫌停车场贵（多 ₡{avLastFee:0.#}），去附近便宜的车位", new Color(0.4f, 0.9f, 1f), bp);
+                    // 0.1.1：跳过的原因分两种——真嫌贵（多花 ₡n），和停车场停运（水淹/损毁，费用差 0）
+                    bool pricey = avLastFee > 0.001f;
+                    Float(bp + Vector3.up * 6f, pricey ? "嫌贵，去别处停" : "停车场停运，去别处停", pricey ? new Color(0.4f, 0.9f, 1f) : new Color(0.75f, 0.75f, 0.8f));
+                    if (seq % 5 == 1)
+                    {
+                        if (pricey) Feed($"{WealthName(avW)}司机嫌停车场贵（多 ₡{avLastFee:0.#}），去附近便宜的车位", new Color(0.4f, 0.9f, 1f), bp);
+                        else Feed("停车场停运（水淹/损毁），司机去附近别的车位", new Color(0.75f, 0.75f, 0.8f), bp);
+                    }
                 }
             }
             avOn = false;
@@ -408,6 +452,10 @@ namespace ParkingFee
         {
             if (!avOn || avNoRej || b == 0 || b == homeID) return false;
             var loc = BuildingLoc(b, avCit); if (loc == Loc.Home) return false;
+            // 0.1.1：停运的停车场（水淹/损毁/废弃/断电断水…）直接跳过——淹了就别往里停，也不是「嫌贵」。
+            //   原版那次搜索要是全被跳过，补丁本来就会关掉跳过再搜一次，不会出现没地方停车
+            string cw;
+            if (s.CloseWhenBroken && OutOfService(b, out cw)) { avRejLot++; avLastB = b; avLastFee = 0f; avLastP = 1f; ClosedSkip++; return true; }
             float alt = Mathf.Min(Expected(Loc.Road), s.OtherBldPrice);   // 最常见的替代：路边（按几率打折）或免费的其他建筑车位
             float d = Price(loc) - alt; if (d <= 0f) return false;
             float p = Prob(d, avW, s.FartherPct, s.FartherMax);
@@ -490,7 +538,7 @@ namespace ParkingFee
         {
             var t = Sum(1); var wk = Sum(7);
             return $"[ParkingFee] 诊断：累计收入 ₡{TotalCents / 100f:0.#}（今日 ₡{t.Cents / 100f:0.#}，近 7 天 ₡{wk.Cents / 100f:0.#}）；停车 {ParkCreated} 次（路边 {NBy[0]}/收 {PaidBy[0]}，小 {NBy[1]}，大 {NBy[2]}，多层 {NBy[3]}，其他停车场 {NBy[4]}，其他建筑 {NBy[5]}，自家 {NBy[6]}）；" +
-                   $"ParkVehicle 上下文 {ParkCtx}，上下文外生成停车 {SpawnOutside}，车主不符 {OwnerMismatch}；少开车 {DriveAvoid}/{DriveChecks}；停远一点 搜索 {FartherSearch}、跳过停车场 {FartherRejLot}、跳过路边 {FartherRejRoad}、换到别处 {FartherMoved}、照停 {FartherFallback}；TM:PE 高级停车 AI {TmpeParkingAI}；异常 {Errors}";
+                   $"ParkVehicle 上下文 {ParkCtx}，上下文外生成停车 {SpawnOutside}，车主不符 {OwnerMismatch}；少开车 {DriveAvoid}/{DriveChecks}；停远一点 搜索 {FartherSearch}、跳过停车场 {FartherRejLot}、跳过路边 {FartherRejRoad}、停运跳过 {ClosedSkip}、停运免收 {ClosedFree}、换到别处 {FartherMoved}、照停 {FartherFallback}；TM:PE 高级停车 AI {TmpeParkingAI}；异常 {Errors}";
         }
         public static string HeartbeatFields()
         {
