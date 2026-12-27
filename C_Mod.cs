@@ -8,7 +8,7 @@ namespace ParkingFee
 {
     public class Mod : IUserMod
     {
-        public string Name => "停车收费 ParkingFee 0.1.1";   // 版本号写字面量（selfcheck F 按字面量核对），和 PF.Version 一起改
+        public string Name => "停车收费 ParkingFee 0.1.2";   // 版本号写字面量（selfcheck F 按字面量核对），和 PF.Version 一起改
         public string Description => "私家车停车按次收费：停车场每次必收，路边按几率收很便宜的一笔；收入进城市（经济面板「道路收费」一栏）。园林大道停车场不再当景点（游客位改 0，娱乐值保留）。贵了会有人不开车、或者去附近便宜的车位。Ctrl+Shift+P 开面板。";
 
         public void OnEnabled() { Settings.Load(); HarmonyHelper.DoOnHarmonyReady(Patches.Apply); }

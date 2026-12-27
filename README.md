@@ -7,7 +7,7 @@
 
 ## English
 
-**Parking Fee 0.1.1** — Private cars pay per parking event and the money goes to the city: parking lots charge every time, roadside parking only charges a small fee with a probability. Park Life parking lots stop acting as tourist attractions (visitor places set to 0, entertainment kept). When parking gets expensive, some citizens leave the car at home or park somewhere cheaper nearby; low-income citizens react more.
+**Parking Fee 0.1.2** — Private cars pay per parking event and the money goes to the city: parking lots charge every time, roadside parking only charges a small fee with a probability. Park Life parking lots stop acting as tourist attractions (visitor places set to 0, entertainment kept). When parking gets expensive, some citizens leave the car at home or park somewhere cheaper nearby; low-income citizens react more.
 
 ### 1. Features
 
@@ -39,7 +39,7 @@ Report issues with the game's `output_log.txt`; the mod logs with its own prefix
 
 ## 中文
 
-**停车收费 0.1.1**：私家车每停一次车按次收费，钱进城市收入：停车场每次必收，路边按几率收很便宜的一笔。园林大道停车场不再当景点（游客位改 0，娱乐值保留）。停车贵了，有人这趟不开车、或者去附近便宜的车位；低收入的人更敏感。
+**停车收费 0.1.2**：私家车每停一次车按次收费，钱进城市收入：停车场每次必收，路边按几率收很便宜的一笔。园林大道停车场不再当景点（游客位改 0，娱乐值保留）。停车贵了，有人这趟不开车、或者去附近便宜的车位；低收入的人更敏感。
 
 ### 一、功能
 

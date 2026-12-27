@@ -33,7 +33,7 @@ namespace ParkingFee
 
     public static class PF
     {
-        public const string Version = "0.1.1";
+        public const string Version = "0.1.2";
         public static volatile bool Loaded;
         static Settings s => Settings.I;
         public static readonly string[] LocName = { "路边", "小型停车场", "大型停车场", "多层停车场", "其他停车场", "其他建筑自带车位", "自家车位" };
@@ -306,6 +306,7 @@ namespace ParkingFee
             if (b == 0) return false;
             var bd = Singleton<BuildingManager>.instance.m_buildings.m_buffer[b];
             var fl = bd.m_flags;
+            if ((fl & (Building.Flags.Created | Building.Flags.Deleted)) != Building.Flags.Created) { why = "已拆除"; return true; }   // 0.1.2：楼已经不在了（编号会被回收）
             if ((fl & Building.Flags.Flooded) != 0) { why = "水淹"; return true; }
             if ((fl & Building.Flags.Collapsed) != 0) { why = "损毁"; return true; }
             if ((fl & Building.Flags.Abandoned) != 0) { why = "废弃"; return true; }
@@ -435,14 +436,18 @@ namespace ParkingFee
                     PTrace.E("avoid", $"\"kind\":\"park_farther\",\"seq\":{seq},\"src\":{PTrace.S(avSrc == 2 ? "tmpe_find_for_citizen" : "vanilla_find_parking_space")},\"citizen\":{avCit},\"wealth\":{PTrace.S(WealthKey(avW))},\"u\":{PTrace.N(avU)},\"skipped_lots\":{avRejLot},\"skipped_roadside\":{avRejRoad},\"last_skipped_building\":{avLastB},\"last_delta_fee\":{PTrace.N(avLastFee)},\"last_p\":{PTrace.N(avLastP)},\"pct_per_yuan\":{PTrace.N(s.FartherPct)},\"cap\":{PTrace.N(s.FartherMax)},\"found_other\":{PTrace.B(found && !fallback)},\"fallback_paid_anyway\":{PTrace.B(fallback)},\"pos\":{PTrace.P(avPos)}");
                 if (found && !fallback && avLastB != 0)
                 {
-                    Vector3 bp = Singleton<BuildingManager>.instance.m_buildings.m_buffer[avLastB].m_position;
-                    // 0.1.1：跳过的原因分两种——真嫌贵（多花 ₡n），和停车场停运（水淹/损毁，费用差 0）
-                    bool pricey = avLastFee > 0.001f;
-                    Float(bp + Vector3.up * 6f, pricey ? "嫌贵，去别处停" : "停车场停运，去别处停", pricey ? new Color(0.4f, 0.9f, 1f) : new Color(0.75f, 0.75f, 0.8f));
+                    var bbuf = Singleton<BuildingManager>.instance.m_buildings.m_buffer;
+                    // 0.1.2：飘字前再核一次这栋楼还在不在、是不是已经成了废墟/停运（决定和画字之间隔着寻路，这中间楼可能被灾难夷平或被推掉）
+                    if ((bbuf[avLastB].m_flags & (Building.Flags.Created | Building.Flags.Deleted)) != Building.Flags.Created) { avOn = false; return; }
+                    string nowWhy; bool nowClosed = OutOfService(avLastB, out nowWhy);
+                    Vector3 bp = bbuf[avLastB].m_position;
+                    // 跳过的原因分两种——真嫌贵（多花 ₡n），和停车场停运（水淹/夷平/损毁，费用差 0）
+                    bool pricey = avLastFee > 0.001f && !nowClosed;
+                    Float(bp + Vector3.up * 6f, pricey ? "嫌贵，去别处停" : $"停车场{(nowClosed ? nowWhy : "停运")}，去别处停", pricey ? new Color(0.4f, 0.9f, 1f) : new Color(0.75f, 0.75f, 0.8f));
                     if (seq % 5 == 1)
                     {
                         if (pricey) Feed($"{WealthName(avW)}司机嫌停车场贵（多 ₡{avLastFee:0.#}），去附近便宜的车位", new Color(0.4f, 0.9f, 1f), bp);
-                        else Feed("停车场停运（水淹/损毁），司机去附近别的车位", new Color(0.75f, 0.75f, 0.8f), bp);
+                        else Feed($"停车场{(nowClosed ? nowWhy : "停运")}，司机去附近别的车位", new Color(0.75f, 0.75f, 0.8f), bp);
                     }
                 }
             }
@@ -451,6 +456,10 @@ namespace ParkingFee
         public static bool RejectBuilding(ushort homeID, ushort b)
         {
             if (!avOn || avNoRej || b == 0 || b == homeID) return false;
+            // 0.1.2（用户 12-27：「那停车场都被破坏了、都夷为平地了，怎么上面还能弹出『太贵』」）：
+            //   建筑已经不在了（没有 Created 或已 Deleted，编号会被回收给别人）就当它不存在，既不判价也不记成「最后跳过的那栋」，免得在废墟/空地上飘字
+            var buf0 = Singleton<BuildingManager>.instance.m_buildings.m_buffer;
+            if ((buf0[b].m_flags & (Building.Flags.Created | Building.Flags.Deleted)) != Building.Flags.Created) return false;
             var loc = BuildingLoc(b, avCit); if (loc == Loc.Home) return false;
             // 0.1.1：停运的停车场（水淹/损毁/废弃/断电断水…）直接跳过——淹了就别往里停，也不是「嫌贵」。
             //   原版那次搜索要是全被跳过，补丁本来就会关掉跳过再搜一次，不会出现没地方停车
