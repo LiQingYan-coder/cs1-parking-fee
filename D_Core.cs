@@ -1,4 +1,4 @@
-// 核心：停车场识别与改属性、按次收费记账、两种「嫌贵」反应的判定、统计、事件播报、飘字队列。
+﻿// 核心：停车场识别与改属性、按次收费记账、两种「嫌贵」反应的判定、统计、事件播报、飘字队列。
 // 行号都指反编译 %TEMP%\cs_mod_dl\dec_out\_ALL.cs（本机 1.21.2-f5）；TM:PE 行号指事项 data\raw\parkingfee_20261226\tmpe_TrafficManager_ALL.cs（本机 11.9.4 反编译）。
 //
 // 【停车场改属性，为什么只动游客位】园林大道的小型/大型/多层停车场是 ParkBuildingAI（54530），带 m_visitPlaceCount0/1/2（54533–54539，默认 50）
@@ -33,7 +33,7 @@ namespace ParkingFee
 
     public static class PF
     {
-        public const string Version = "0.1.2";
+        public const string Version = "0.1.3";
         public static volatile bool Loaded;
         static Settings s => Settings.I;
         public static readonly string[] LocName = { "路边", "小型停车场", "大型停车场", "多层停车场", "其他停车场", "其他建筑自带车位", "自家车位" };
@@ -188,7 +188,7 @@ namespace ParkingFee
                 case Loc.Large: return s.LargePrice;
                 case Loc.Multi: return s.MultiPrice;
                 case Loc.OtherLot: return s.OtherLotPrice;
-                case Loc.OtherBld: return s.OtherBldPrice;
+                case Loc.OtherBld: return 0f;   // 0.1.3：楼里自带的车位是人家自己的，永远免费、不管
                 default: return 0f;
             }
         }
@@ -239,6 +239,25 @@ namespace ParkingFee
             float a = bd.m_angle, dx = p.x - bd.m_position.x, dz = p.z - bd.m_position.z;
             float lx = dx * Mathf.Cos(a) + dz * Mathf.Sin(a), lz = dx * Mathf.Sin(a) - dz * Mathf.Cos(a);
             return Mathf.Abs(lx) <= bd.Width * 4f + margin && Mathf.Abs(lz) <= bd.Length * 4f + margin;
+        }
+
+        // 0.1.3（用户 12-27：「如果他去的那个地方自带停车场，那就跟我没关系了……小人也不需要说什么，比如『哎呀没地了』。你只需要对路边和我官方设的那几个停车场做操作」）
+        //   目的地这栋楼（或它的父建筑）自带汽车车位、又不是官方停车场 → 当作人家给自己员工/顾客准备的车位：不劝他少开车、不让他停远、不飘字。
+        public static int DestOwnSkips;
+        public static bool DestHasOwnParking(ushort tgt)
+        {
+            if (tgt == 0) return false;
+            var buf = Singleton<BuildingManager>.instance.m_buildings.m_buffer;
+            ushort b = tgt; if (buf[b].m_parentBuilding != 0) b = buf[b].m_parentBuilding;
+            if ((buf[b].m_flags & (Building.Flags.Created | Building.Flags.Deleted)) != Building.Flags.Created) return false;
+            var info = buf[b].Info; if (info == null || (info.m_hasParkingSpaces & VehicleInfo.VehicleType.Car) == 0) return false;
+            return CatOf(info) == 0;
+        }
+        static ushort DestOf(uint citizen)
+        {
+            if (citizen == 0) return 0;
+            ushort inst = Singleton<CitizenManager>.instance.m_citizens.m_buffer[citizen].m_instance; if (inst == 0) return 0;
+            return Singleton<CitizenManager>.instance.m_instances.m_buffer[inst].m_targetBuilding;
         }
 
         // ================= 统计 =================
@@ -322,7 +341,7 @@ namespace ParkingFee
         public static bool ClosedLot(Loc loc, ushort b, out string why)
         {
             why = "";
-            if (!s.CloseWhenBroken || loc == Loc.Road || loc == Loc.Home) return false;
+            if (!s.CloseWhenBroken || loc == Loc.Road || loc == Loc.Home || loc == Loc.OtherBld) return false;   // 0.1.3：只管官方停车场
             return OutOfService(b, out why);
         }
 
@@ -388,6 +407,7 @@ namespace ParkingFee
             decCit[instanceID] = c; decTgt[instanceID] = tgt; decFrame[instanceID] = now; decVal[instanceID] = 1;
             var bbuf = Singleton<BuildingManager>.instance.m_buildings.m_buffer;
             if ((bbuf[tgt].m_flags & Building.Flags.IncomingOutgoing) != 0) return;   // 出城不在城里停车
+            if (DestHasOwnParking(tgt)) { DestOwnSkips++; return; }                  // 0.1.3：目的地自带车位，和我们无关
             var cm = Singleton<CitizenManager>.instance; var cz = cm.m_citizens.m_buffer[c];
             Vector3 here = data.GetLastFramePosition(); if (here == Vector3.zero && data.m_sourceBuilding != 0) here = bbuf[data.m_sourceBuilding].m_position;
             ushort pv = cz.m_parkedVehicle;
@@ -415,7 +435,8 @@ namespace ParkingFee
         public static bool AvBegin(uint citizen, byte src, Vector3 refPos)
         {
             avDepth++; if (avDepth != 1) return false;
-            avOn = Loaded && s.Enabled && s.ParkFarther && citizen != 0; avNoRej = false; avRejLot = avRejRoad = 0; avLastB = 0; avLastFee = avLastP = 0; avSrc = src; avPos = refPos; avCit = citizen;
+            avOn = Loaded && s.Enabled && s.ParkFarther && citizen != 0; avNoRej = false;
+            if (avOn && DestHasOwnParking(DestOf(citizen))) { avOn = false; DestOwnSkips++; }   // 0.1.3：目的地自带车位，不让他停远、不飘字 avRejLot = avRejRoad = 0; avLastB = 0; avLastFee = avLastP = 0; avSrc = src; avPos = refPos; avCit = citizen;
             if (!avOn) return false;
             avU = Rand(); avW = Singleton<CitizenManager>.instance.m_citizens.m_buffer[citizen].WealthLevel; FartherSearch++;
             return true;
@@ -464,8 +485,9 @@ namespace ParkingFee
             // 0.1.1：停运的停车场（水淹/损毁/废弃/断电断水…）直接跳过——淹了就别往里停，也不是「嫌贵」。
             //   原版那次搜索要是全被跳过，补丁本来就会关掉跳过再搜一次，不会出现没地方停车
             string cw;
+            if (loc == Loc.OtherBld) return false;   // 0.1.3：楼里自带的车位不判价、不判停运、不飘字
             if (s.CloseWhenBroken && OutOfService(b, out cw)) { avRejLot++; avLastB = b; avLastFee = 0f; avLastP = 1f; ClosedSkip++; return true; }
-            float alt = Mathf.Min(Expected(Loc.Road), s.OtherBldPrice);   // 最常见的替代：路边（按几率打折）或免费的其他建筑车位
+            float alt = Mathf.Min(Expected(Loc.Road), 0f);   // 最常见的替代：路边（按几率打折）或免费的楼里自带车位
             float d = Price(loc) - alt; if (d <= 0f) return false;
             float p = Prob(d, avW, s.FartherPct, s.FartherMax);
             if (avU >= p) return false;
@@ -474,7 +496,7 @@ namespace ParkingFee
         public static bool RejectRoad()
         {
             if (!avOn || avNoRej) return false;
-            float d = Expected(Loc.Road) - s.OtherBldPrice; if (d <= 0f) return false;
+            float d = Expected(Loc.Road); if (d <= 0f) return false;
             float p = Prob(d, avW, s.FartherPct, s.FartherMax);
             if (avU >= p) return false;
             avRejRoad++; if (avLastB == 0) { avLastFee = d; avLastP = p; } FartherRejRoad++; return true;
@@ -547,7 +569,7 @@ namespace ParkingFee
         {
             var t = Sum(1); var wk = Sum(7);
             return $"[ParkingFee] 诊断：累计收入 ₡{TotalCents / 100f:0.#}（今日 ₡{t.Cents / 100f:0.#}，近 7 天 ₡{wk.Cents / 100f:0.#}）；停车 {ParkCreated} 次（路边 {NBy[0]}/收 {PaidBy[0]}，小 {NBy[1]}，大 {NBy[2]}，多层 {NBy[3]}，其他停车场 {NBy[4]}，其他建筑 {NBy[5]}，自家 {NBy[6]}）；" +
-                   $"ParkVehicle 上下文 {ParkCtx}，上下文外生成停车 {SpawnOutside}，车主不符 {OwnerMismatch}；少开车 {DriveAvoid}/{DriveChecks}；停远一点 搜索 {FartherSearch}、跳过停车场 {FartherRejLot}、跳过路边 {FartherRejRoad}、停运跳过 {ClosedSkip}、停运免收 {ClosedFree}、换到别处 {FartherMoved}、照停 {FartherFallback}；TM:PE 高级停车 AI {TmpeParkingAI}；异常 {Errors}";
+                   $"ParkVehicle 上下文 {ParkCtx}，上下文外生成停车 {SpawnOutside}，车主不符 {OwnerMismatch}；少开车 {DriveAvoid}/{DriveChecks}；停远一点 搜索 {FartherSearch}、跳过停车场 {FartherRejLot}、跳过路边 {FartherRejRoad}、停运跳过 {ClosedSkip}、停运免收 {ClosedFree}、目的地自带车位不管 {DestOwnSkips}、换到别处 {FartherMoved}、照停 {FartherFallback}；TM:PE 高级停车 AI {TmpeParkingAI}；异常 {Errors}";
         }
         public static string HeartbeatFields()
         {

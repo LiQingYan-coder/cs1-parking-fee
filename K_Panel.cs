@@ -1,4 +1,4 @@
-// 游戏内面板（照车祸 CarCrash 的 CPanel）：能折叠、整块可拖动、右下角改大小，位置/大小/折叠状态持久化；有图例、统计、事件播报（点一条跳过去）。
+﻿// 游戏内面板（照车祸 CarCrash 的 CPanel）：能折叠、整块可拖动、右下角改大小，位置/大小/折叠状态持久化；有图例、统计、事件播报（点一条跳过去）。
 // 飘字也在这里画（主线程）。只用 TryEnter 读模拟线程写的队列，读不到就跳过这一帧，不等锁。
 using System;
 using System.Collections.Generic;
@@ -117,7 +117,7 @@ namespace ParkingFee
             label.text = $"今日停车收入 ₡{t.Cents / 100f:0.#}　近 7 天 ₡{w.Cents / 100f:0.#}　本局累计 ₡{PF.TotalCents / 100f:0.#}\n" +
                          $"今日停车 {tn} 次：路边 {t.N[0]}（收费 {t.Paid[0]}）、停车场 {tl}（收费 {tlp}）、其他建筑 {t.N[5]}、自家 {t.N[6]}\n" +
                          $"近 7 天：路边 {w.N[0]}（收费 {w.Paid[0]}）、停车场 {wl}（收费 {wlp}）\n" +
-                         $"价格：路边 ₡{s.RoadPrice:0.#}（{s.RoadChance:0}% 几率）　小型 ₡{s.SmallPrice:0.#}　大型 ₡{s.LargePrice:0.#}　多层 ₡{s.MultiPrice:0.#}　其他停车场 ₡{s.OtherLotPrice:0.#}　其他建筑 ₡{s.OtherBldPrice:0.#}\n" +
+                         $"价格：路边 ₡{s.RoadPrice:0.#}（{s.RoadChance:0}% 几率）　小型 ₡{s.SmallPrice:0.#}　大型 ₡{s.LargePrice:0.#}　多层 ₡{s.MultiPrice:0.#}　其他停车场 ₡{s.OtherLotPrice:0.#}　楼里自带车位 免费、不管\n" +
                          $"嫌贵的反应：今日不开车 {t.Drive} 人次、去别处停 {t.Far} 次（本局 {PF.DriveAvoid} / {PF.FartherMoved}；附近没便宜的、照停 {PF.FartherFallback} 次）\n" +
                          $"停车场改属性：认出 {PF.Lots.Count} 种停车场，{PF.ModArr.Length} 种已把游客位改 0（娱乐值保留）\n" +
                          $"TM:PE：{tm}　高级停车 AI：{PF.TmpeParkingAI}{(s.Enabled ? "" : "　【总开关已关】")}";

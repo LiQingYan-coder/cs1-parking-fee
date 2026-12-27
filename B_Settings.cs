@@ -1,4 +1,4 @@
-// 设置（XML 持久化到 %LOCALAPPDATA%\Colossal Order\Cities_Skylines\ParkingFee.xml）与行为追踪日志（JSONL）
+﻿// 设置（XML 持久化到 %LOCALAPPDATA%\Colossal Order\Cities_Skylines\ParkingFee.xml）与行为追踪日志（JSONL）
 // 价格单位一律是游戏里看到的 ₡；记账时 ×100 换成 EconomyManager 的「分」（原版公交票价 m_ticketPrice=100 就是 ₡1，_ALL.cs 98698）
 using System;
 using System.Collections.Generic;
@@ -22,7 +22,6 @@ namespace ParkingFee
         public float RoadPrice = 1f, RoadChance = 30f;                 // 路边：每次 ₡1，30% 的几率收
         public float SmallPrice = 3f, LargePrice = 4f, MultiPrice = 5f; // 园林大道小型/大型/多层停车场：每次必收
         public float OtherLotPrice = 3f;                                // 名字里带「停车/Parking」的其他停车场资产
-        public float OtherBldPrice = 0f;                                // 商店、单位等自带车位的建筑（默认免费）
         public bool ChargeTourists = true;                              // 开车来的游客也收
         // —— 0.1.1 停运的停车场 ——（用户 2026-12-27：「洪水来袭的时候，我那停车场你就别让它正常运营了，就毁了。怎么还有自助买票，还嫌贵呢？」）
         public bool CloseWhenBroken = true;                             // 水淹/损毁/废弃/断电断水/产能 0 的停车场：不收费，而且找车位时跳过
