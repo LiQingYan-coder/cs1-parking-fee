@@ -33,7 +33,7 @@ namespace ParkingFee
 
     public static class PF
     {
-        public const string Version = "0.1.3";
+        public const string Version = "0.1.4";
         public static volatile bool Loaded;
         static Settings s => Settings.I;
         public static readonly string[] LocName = { "路边", "小型停车场", "大型停车场", "多层停车场", "其他停车场", "其他建筑自带车位", "自家车位" };

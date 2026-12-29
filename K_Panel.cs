@@ -12,7 +12,7 @@ namespace ParkingFee
     public class PPanel : UIPanel
     {
         static PPanel inst;
-        UILabel label, legend, feedTitle, mini; UIDragHandle dragHandle; UIButton collapseBtn, sizer; Sizer resize; float next;
+        UILabel label, legend, feedTitle, mini; UIDragHandle dragHandle; UIButton collapseBtn, sizer; Sizer resize; float next; RoundBubble bubble;
         readonly List<UIComponent> fixedParts = new List<UIComponent>();
         readonly List<UIButton> feed = new List<UIButton>(); readonly List<PF.Ev> feedEv = new List<PF.Ev>();
         int feedCount;
@@ -23,10 +23,11 @@ namespace ParkingFee
         {
             if (inst == null) return;
             foreach (var t in inst.tags) if (t != null) UnityEngine.Object.Destroy(t.gameObject);
+            if (inst.bubble != null) UnityEngine.Object.Destroy(inst.bubble.gameObject);
             UnityEngine.Object.Destroy(inst.gameObject); inst = null;
         }
-        public static void Toggle() { if (inst != null) inst.isVisible = !inst.isVisible; }
-        public static void ResetPos() { if (inst != null) { inst.relativePosition = new Vector3(80, 160); inst.size = new Vector2(380, 420); inst.Layout(); inst.ApplyCollapse(); } }
+        public static void Toggle() { if (inst == null) return; if (Settings.I.PanelCollapsed && inst.bubble != null) inst.bubble.isVisible = !inst.bubble.isVisible; else inst.isVisible = !inst.isVisible; }
+        public static void ResetPos() { if (inst != null) { inst.relativePosition = new Vector3(80, 160); inst.size = new Vector2(380, 420); if (inst.bubble != null) inst.bubble.ResetPos(); inst.Layout(); inst.ApplyCollapse(); } }
 
         public override void Start()
         {
@@ -49,6 +50,7 @@ namespace ParkingFee
             feedTitle = AddUIComponent<UILabel>(); feedTitle.isInteractive = false; feedTitle.textScale = 0.8f; feedTitle.text = "事件播报（抽样显示，点一条跳过去）";
             for (int i = 0; i < 12; i++) feed.Add(MakeRow(i));
             sizer = Sizer.Handle(this); resize = new Sizer(this, sizer, new Vector2(MinW, MinH)); fixedParts.Add(sizer);
+            bubble = RoundBubble.Create("ParkingFee", "停", "停车收费 " + PF.Version, () => { Settings.I.PanelCollapsed = false; Settings.Save(); ApplyCollapse(); });
             Layout(); ApplyCollapse();
         }
 
@@ -88,6 +90,7 @@ namespace ParkingFee
             collapseBtn.text = col ? "＋" : "－";
             Layout(); ClampOnScreen();
             if (!col) foreach (var b in feed) b.isVisible = false;
+            if (bubble != null) bubble.Apply(this, col);   // 折叠 = 只剩小圆圈
         }
 
         // 播报里存的是坐标（停车点、出发点、被跳过的停车场），只跳坐标、不跟随对象，所以不存在「对象编号被回收」的问题
@@ -121,7 +124,7 @@ namespace ParkingFee
                          $"嫌贵的反应：今日不开车 {t.Drive} 人次、去别处停 {t.Far} 次（本局 {PF.DriveAvoid} / {PF.FartherMoved}；附近没便宜的、照停 {PF.FartherFallback} 次）\n" +
                          $"停车场改属性：认出 {PF.Lots.Count} 种停车场，{PF.ModArr.Length} 种已把游客位改 0（娱乐值保留）\n" +
                          $"TM:PE：{tm}　高级停车 AI：{PF.TmpeParkingAI}{(s.Enabled ? "" : "　【总开关已关】")}";
-            mini.text = $"今日 ₡{t.Cents / 100f:0.#}　近 7 天 ₡{w.Cents / 100f:0.#}";
+            mini.text = $"今日 ₡{t.Cents / 100f:0.#}　近 7 天 ₡{w.Cents / 100f:0.#}"; if (bubble != null) bubble.SetSummary(mini.text);
             if (s.PanelCollapsed) return;
             PF.Ev[] evs = null;
             if (Monitor.TryEnter(PF.UiLock)) { try { evs = PF.Events.ToArray(); } finally { Monitor.Exit(PF.UiLock); } }
